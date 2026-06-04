@@ -6,12 +6,14 @@ class GameProvider with ChangeNotifier {
   GameCategory? _selectedCategory;
   int _currentWordIndex = 0;
   int _score = 0;
+  int _streak = 0;
   bool _isLevelCompleted = false;
 
   GameCharacter? get selectedCharacter => _selectedCharacter;
   GameCategory? get selectedCategory => _selectedCategory;
   int get currentWordIndex => _currentWordIndex;
   int get score => _score;
+  int get streak => _streak;
   bool get isLevelCompleted => _isLevelCompleted;
 
   String get currentWord => _selectedCategory?.words[_currentWordIndex] ?? '';
@@ -28,6 +30,7 @@ class GameProvider with ChangeNotifier {
     _selectedCategory = category;
     _currentWordIndex = 0;
     _score = 0;
+    _streak = 0;
     _isLevelCompleted = false;
     notifyListeners();
   }
@@ -35,6 +38,7 @@ class GameProvider with ChangeNotifier {
   void nextWord() {
     if (_selectedCategory != null) {
       _score += 10;
+      _streak++;
       if (_currentWordIndex < _selectedCategory!.words.length - 1) {
         _currentWordIndex++;
       } else {
@@ -44,9 +48,15 @@ class GameProvider with ChangeNotifier {
     }
   }
 
+  void resetStreak() {
+    _streak = 0;
+    notifyListeners();
+  }
+
   void resetGame() {
     _currentWordIndex = 0;
     _score = 0;
+    _streak = 0;
     _isLevelCompleted = false;
     notifyListeners();
   }

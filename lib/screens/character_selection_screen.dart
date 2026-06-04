@@ -9,52 +9,100 @@ class CharacterSelectionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF0F4F8),
       appBar: AppBar(
-        title: const Text('Choose Your Character'),
+        title: const Text('PICK YOUR HERO', style: TextStyle(fontWeight: FontWeight.black)),
         centerTitle: true,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: GridView.builder(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            childAspectRatio: 0.8,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
+      body: GridView.builder(
+        padding: const EdgeInsets.all(24),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          childAspectRatio: 0.85,
+          crossAxisSpacing: 20,
+          mainAxisSpacing: 20,
+        ),
+        itemCount: availableCharacters.length,
+        itemBuilder: (context, index) {
+          return CharacterCard(character: availableCharacters[index]);
+        },
+      ),
+    );
+  }
+}
+
+class CharacterCard extends StatefulWidget {
+  final GameCharacter character;
+  const CharacterCard({super.key, required this.character});
+
+  @override
+  State<CharacterCard> createState() => _CharacterCardState();
+}
+
+class _CharacterCardState extends State<CharacterCard> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      duration: const Duration(milliseconds: 150),
+      vsync: this,
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.9).animate(_controller);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => _controller.forward(),
+      onTapUp: (_) {
+        _controller.reverse();
+        context.read<GameProvider>().selectCharacter(widget.character);
+        Navigator.pushNamed(context, '/theme-selection');
+      },
+      onTapCancel: () => _controller.reverse(),
+      child: ScaleTransition(
+        scale: _scaleAnimation,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(32),
+            boxShadow: [
+              BoxShadow(
+                color: widget.character.color.withOpacity(0.2),
+                blurRadius: 15,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
-          itemCount: availableCharacters.length,
-          itemBuilder: (context, index) {
-            final character = availableCharacters[index];
-            return GestureDetector(
-              onTap: () {
-                context.read<GameProvider>().selectCharacter(character);
-                Navigator.pushNamed(context, '/theme-selection');
-              },
-              child: Card(
-                elevation: 4,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      character.icon,
-                      style: const TextStyle(fontSize: 80),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      character.name,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                widget.character.icon,
+                style: const TextStyle(fontSize: 70),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                widget.character.name,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.black,
+                  color: widget.character.color.withOpacity(0.8),
                 ),
               ),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );

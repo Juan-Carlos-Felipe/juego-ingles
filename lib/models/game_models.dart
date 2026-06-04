@@ -16,48 +16,54 @@ class GameCategory {
   final String name;
   final String icon;
   final List<String> words;
-  final Color color;
+  final List<Color> gradient;
+  final Color mainColor;
 
   GameCategory({
     required this.name,
     required this.icon,
     required this.words,
-    required this.color,
+    required this.gradient,
+    required this.mainColor,
   });
 }
 
 final List<GameCharacter> availableCharacters = [
-  GameCharacter(name: 'Astronaut', icon: '👨‍🚀', color: Colors.blue),
   GameCharacter(name: 'Dinosaur', icon: '🦖', color: Colors.green),
   GameCharacter(name: 'Robot', icon: '🤖', color: Colors.grey),
   GameCharacter(name: 'Magic Cat', icon: '🐱‍👤', color: Colors.purple),
-  GameCharacter(name: 'Alien', icon: '👽', color: Colors.lime),
-  GameCharacter(name: 'Monster', icon: '👾', color: Colors.orange),
+  GameCharacter(name: 'Astronaut', icon: '🚀', color: Colors.blue),
+  GameCharacter(name: 'Unicorn', icon: '🦄', color: Colors.pink),
+  GameCharacter(name: 'Fox', icon: '🦊', color: Colors.orange),
 ];
 
 final List<GameCategory> availableCategories = [
   GameCategory(
     name: 'Fruits',
-    icon: '🍎',
-    color: Colors.redAccent,
-    words: ['APPLE', 'BANANA', 'CHERRY', 'ORANGE', 'GRAPE'],
+    icon: '🍓',
+    mainColor: Colors.redAccent,
+    gradient: [Colors.orangeAccent, Colors.redAccent],
+    words: ['STRAWBERRY', 'APPLE', 'BANANA', 'CHERRY', 'ORANGE', 'GRAPE'],
   ),
   GameCategory(
     name: 'Animals',
-    icon: '🐶',
-    color: Colors.brown,
-    words: ['DOG', 'CAT', 'ELEPHANT', 'LION', 'TIGER'],
+    icon: '🦁',
+    mainColor: Colors.brown,
+    gradient: [Colors.yellow.shade700, Colors.brown.shade400],
+    words: ['LION', 'TIGER', 'ELEPHANT', 'DOG', 'CAT', 'ZEBRA'],
   ),
   GameCategory(
     name: 'Colors',
     icon: '🎨',
-    color: Colors.blueAccent,
-    words: ['RED', 'BLUE', 'GREEN', 'YELLOW', 'PINK'],
+    mainColor: Colors.blueAccent,
+    gradient: [Colors.cyanAccent, Colors.blueAccent],
+    words: ['BLUE', 'RED', 'GREEN', 'YELLOW', 'PINK', 'PURPLE'],
   ),
   GameCategory(
     name: 'School',
     icon: '🎒',
-    color: Colors.teal,
-    words: ['PENCIL', 'BOOK', 'ERASER', 'RULER', 'DESK'],
+    mainColor: Colors.teal,
+    gradient: [Colors.greenAccent, Colors.teal],
+    words: ['PENCIL', 'BOOK', 'ERASER', 'RULER', 'DESK', 'CHAIR'],
   ),
 ];

@@ -28,10 +28,10 @@ void main() {
 
     test('Next word increases score and progresses', () {
       final provider = GameProvider();
-      final cat = availableCategories[0]; // Fruits: APPLE, BANANA, ...
+      final cat = availableCategories[0];
       provider.selectCategory(cat);
 
-      provider.nextWord(); // APPLE done
+      provider.nextWord();
 
       expect(provider.score, 10);
       expect(provider.currentWordIndex, 1);
@@ -43,7 +43,8 @@ void main() {
       final cat = GameCategory(
         name: 'Test',
         icon: 'T',
-        color: Colors.blue,
+        mainColor: Colors.blue,
+        gradient: [Colors.blue, Colors.blueAccent],
         words: ['ONE'],
       );
       provider.selectCategory(cat);
