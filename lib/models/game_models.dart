@@ -18,6 +18,7 @@ class GameCategory {
   final List<String> words;
   final List<Color> gradient;
   final Color mainColor;
+  final int levelRequirement;
 
   GameCategory({
     required this.name,
@@ -25,6 +26,7 @@ class GameCategory {
     required this.words,
     required this.gradient,
     required this.mainColor,
+    this.levelRequirement = 1,
   });
 }
 
@@ -42,28 +44,32 @@ final List<GameCategory> availableCategories = [
     name: 'Fruits',
     icon: '🍓',
     mainColor: Colors.redAccent,
-    gradient: [Colors.orangeAccent, Colors.redAccent],
+    gradient: [Color(0xFFFF5F6D), Color(0xFFFFC371)],
     words: ['STRAWBERRY', 'APPLE', 'BANANA', 'CHERRY', 'ORANGE', 'GRAPE'],
+    levelRequirement: 1,
   ),
   GameCategory(
     name: 'Animals',
     icon: '🦁',
-    mainColor: Colors.brown,
-    gradient: [Colors.yellow.shade700, Colors.brown.shade400],
+    mainColor: Colors.orange,
+    gradient: [Color(0xFFF2994A), Color(0xFFF2C94C)],
     words: ['LION', 'TIGER', 'ELEPHANT', 'DOG', 'CAT', 'ZEBRA'],
+    levelRequirement: 1,
   ),
   GameCategory(
     name: 'Colors',
     icon: '🎨',
     mainColor: Colors.blueAccent,
-    gradient: [Colors.cyanAccent, Colors.blueAccent],
+    gradient: [Color(0xFF2193b0), Color(0xFF6dd5ed)],
     words: ['BLUE', 'RED', 'GREEN', 'YELLOW', 'PINK', 'PURPLE'],
+    levelRequirement: 2,
   ),
   GameCategory(
     name: 'School',
     icon: '🎒',
     mainColor: Colors.teal,
-    gradient: [Colors.greenAccent, Colors.teal],
+    gradient: [Color(0xFF11998e), Color(0xFF38ef7d)],
     words: ['PENCIL', 'BOOK', 'ERASER', 'RULER', 'DESK', 'CHAIR'],
+    levelRequirement: 3,
   ),
 ];

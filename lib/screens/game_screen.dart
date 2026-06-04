@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
@@ -5,6 +6,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:confetti/confetti.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../providers/game_provider.dart';
+import '../widgets/parallax_background.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
@@ -23,11 +25,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late AnimationController _jumpController;
   late Animation<double> _jumpAnimation;
 
-  late AnimationController _bgController;
-  late Animation<double> _bgAnimation;
+  late AnimationController _worldController; // Continuous world movement
 
-  late AnimationController _micPulseController;
-  late Animation<double> _micPulseAnimation;
+  late AnimationController _objectController; // Floating object
+  late Animation<double> _objectSlideAnimation;
 
   bool _isShake = false;
 
@@ -37,32 +38,30 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _initSpeech();
     _confettiController = ConfettiController(duration: const Duration(seconds: 3));
 
-    // Jump Animation (Parabolic)
+    // Jump
     _jumpController = AnimationController(
-      duration: const Duration(milliseconds: 600),
+      duration: const Duration(milliseconds: 500),
       vsync: this,
     );
     _jumpAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: -150.0).chain(CurveTween(curve: Curves.easeOut)), weight: 50),
-      TweenSequenceItem(tween: Tween(begin: -150.0, end: 0.0).chain(CurveTween(curve: Curves.easeIn)), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: -180.0).chain(CurveTween(curve: Curves.easeOutCubic)), weight: 50),
+      TweenSequenceItem(tween: Tween(begin: -180.0, end: 0.0).chain(CurveTween(curve: Curves.easeInCubic)), weight: 50),
     ]).animate(_jumpController);
 
-    // Background Scroll Animation
-    _bgController = AnimationController(
-      duration: const Duration(milliseconds: 1000),
+    // Continuous World Movement
+    _worldController = AnimationController(
+      duration: const Duration(seconds: 60),
       vsync: this,
-    );
-    _bgAnimation = Tween<double>(begin: 0, end: -200).animate(
-      CurvedAnimation(parent: _bgController, curve: Curves.easeInOut),
-    );
+    )..repeat();
 
-    // Mic Pulse
-    _micPulseController = AnimationController(
-      duration: const Duration(milliseconds: 1000),
+    // Floating Object Entry
+    _objectController = AnimationController(
+      duration: const Duration(milliseconds: 800),
       vsync: this,
-    );
-    _micPulseAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(
-      CurvedAnimation(parent: _micPulseController, curve: Curves.easeInOut),
+    )..forward();
+
+    _objectSlideAnimation = Tween<double>(begin: 400, end: 0).animate(
+      CurvedAnimation(parent: _objectController, curve: Curves.elasticOut),
     );
   }
 
@@ -71,8 +70,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _confettiController.dispose();
     _audioPlayer.dispose();
     _jumpController.dispose();
-    _bgController.dispose();
-    _micPulseController.dispose();
+    _worldController.dispose();
+    _objectController.dispose();
     super.dispose();
   }
 
@@ -82,7 +81,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   void _startListening() async {
-    _micPulseController.repeat(reverse: true);
     await _speechToText.listen(
       onResult: _onSpeechResult,
       localeId: 'en_US',
@@ -91,8 +89,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   void _stopListening() async {
-    _micPulseController.stop();
-    _micPulseController.reset();
     await _speechToText.stop();
     if (mounted) setState(() {});
   }
@@ -103,7 +99,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         _lastWords = result.recognizedWords;
       });
     }
-
     if (result.finalResult) {
       _checkMatch(_lastWords);
     }
@@ -123,93 +118,73 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
   void _onSuccess() async {
     _jumpController.forward(from: 0);
-    _bgController.forward(from: 0);
 
     try {
       await _audioPlayer.play(AssetSource('success.mp3'));
     } catch (_) {}
 
-    Future.delayed(const Duration(milliseconds: 600), () {
+    Future.delayed(const Duration(milliseconds: 300), () {
       if (mounted) {
-        final provider = context.read<GameProvider>();
-        provider.nextWord();
-        if (provider.isLevelCompleted) {
-          _confettiController.play();
-        }
-        setState(() {
-          _lastWords = '';
+        _objectController.reverse().then((_) {
+          final provider = context.read<GameProvider>();
+          provider.nextWord();
+          if (provider.isLevelCompleted) {
+            _confettiController.play();
+          } else {
+            _objectController.forward();
+          }
+          setState(() => _lastWords = '');
         });
       }
     });
   }
 
   void _onFailure() {
-    setState(() {
-      _isShake = true;
-    });
+    setState(() => _isShake = true);
     context.read<GameProvider>().resetStreak();
     Future.delayed(const Duration(milliseconds: 300), () {
-      if (mounted) {
-        setState(() {
-          _isShake = false;
-        });
-      }
+      if (mounted) setState(() => _isShake = false);
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<GameProvider>();
-    if (provider.isLevelCompleted) return _buildLevelCompletedScreen();
 
     return Scaffold(
       body: Stack(
         children: [
-          // Scrolling Background
+          // Dynamic Parallax
           AnimatedBuilder(
-            animation: _bgAnimation,
-            builder: (context, child) {
-              return Positioned(
-                left: _bgAnimation.value,
-                right: -400,
-                top: 0,
-                bottom: 0,
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: provider.selectedCategory?.gradient ?? [Colors.blue, Colors.green],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    ),
-                  ),
-                  child: Opacity(
-                    opacity: 0.1,
-                    child: Center(
-                      child: Text(
-                        (provider.selectedCategory?.icon ?? '') * 50,
-                        style: const TextStyle(fontSize: 100),
-                      ),
-                    ),
-                  ),
-                ),
+            animation: _worldController,
+            builder: (context, _) {
+              return ParallaxBackground(
+                scrollOffset: _worldController.value * -10000,
+                gradient: provider.selectedCategory?.gradient ?? [Colors.blue, Colors.purple],
+                icon: provider.selectedCategory?.icon ?? '⭐',
               );
             },
           ),
 
-          // Game Layer
+          // Main Game Layer
           SafeArea(
             child: Column(
               children: [
-                _buildTopHUD(provider),
+                _buildGlassHUD(provider),
                 const Spacer(),
-                _buildWordCard(provider),
+                _buildGameplayArea(provider),
                 const Spacer(),
-                _buildCharacterArea(provider),
-                _buildMicButton(),
-                const SizedBox(height: 40),
+                _buildMicControl(),
+                const SizedBox(height: 30),
               ],
             ),
           ),
+
+          // Level Up Overlay
+          if (provider.justLeveledUp) _buildLevelUpOverlay(provider),
+
+          // Victory Overlay
+          if (provider.isLevelCompleted) _buildVictoryOverlay(provider),
 
           // Confetti
           Align(
@@ -218,7 +193,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               confettiController: _confettiController,
               blastDirectionality: BlastDirectionality.explosive,
               shouldLoop: false,
-              colors: const [Colors.green, Colors.blue, Colors.pink, Colors.orange, Colors.purple],
             ),
           ),
         ],
@@ -226,207 +200,231 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildTopHUD(GameProvider provider) {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _buildGlassHUD(GameProvider provider) {
+    return Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Column(
             children: [
-              IconButton(
-                icon: const Icon(Icons.close, color: Colors.white, size: 30),
-                onPressed: () => Navigator.pop(context),
+              Row(
+                children: [
+                  _buildStatItem('🌟 LVL', provider.level.toString()),
+                  const Spacer(),
+                  _buildStatItem('🔥', provider.streak.toString()),
+                  const Spacer(),
+                  _buildStatItem('🏆', provider.score.toString()),
+                ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.black26,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  children: [
-                    const Text('🔥', style: TextStyle(fontSize: 20)),
-                    const SizedBox(width: 5),
-                    Text(
-                      'STREAK: ${provider.streak}',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.black),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Text('XP', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: LinearProgressIndicator(
+                        value: provider.xpProgress,
+                        minHeight: 8,
+                        backgroundColor: Colors.white10,
+                        valueColor: const AlwaysStoppedAnimation(Colors.amberAccent),
+                      ),
                     ),
-                  ],
-                ),
-              ),
-              Text(
-                'SCORE: ${provider.score}',
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.black, fontSize: 18),
+                  ),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: provider.progress,
-              minHeight: 12,
-              backgroundColor: Colors.white24,
-              valueColor: const AlwaysStoppedAnimation<Color>(Colors.greenAccent),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildWordCard(GameProvider provider) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      transitionBuilder: (child, animation) {
-        return SlideTransition(
-          position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero).animate(animation),
-          child: FadeTransition(opacity: animation, child: child),
-        );
-      },
-      child: Container(
-        key: ValueKey(provider.currentWord),
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 30),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(32),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              provider.currentWord,
-              style: const TextStyle(fontSize: 48, fontWeight: FontWeight.black, letterSpacing: 2),
-            ),
-            if (_lastWords.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.top(10),
-                child: Text(
-                  '"$_lastWords"',
-                  style: TextStyle(color: Colors.grey[600], fontStyle: FontStyle.italic, fontSize: 20),
-                ),
-              ),
-          ],
         ),
       ),
     );
   }
 
-  Widget _buildCharacterArea(GameProvider provider) {
-    return Container(
-      height: 200,
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 40),
-      child: Stack(
-        children: [
-          AnimatedBuilder(
-            animation: _jumpAnimation,
-            builder: (context, child) {
-              return Positioned(
-                bottom: 20,
-                left: 0,
-                child: Transform.translate(
-                  offset: Offset(0, _jumpAnimation.value),
-                  child: _isShake
-                      ? TweenAnimationBuilder(
-                          tween: Tween(begin: 0.0, end: 1.0),
-                          duration: const Duration(milliseconds: 300),
-                          builder: (context, value, child) {
-                            return Transform.translate(
-                              offset: Offset(value < 0.5 ? -5 : 5, 0),
-                              child: child,
-                            );
-                          },
-                          child: _buildCharacterIcon(provider),
-                        )
-                      : _buildCharacterIcon(provider),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCharacterIcon(GameProvider provider) {
+  Widget _buildStatItem(String label, String value) {
     return Column(
       children: [
-        Text(
-          provider.selectedCharacter?.icon ?? '👤',
-          style: const TextStyle(fontSize: 100),
-        ),
-        Text(
-          provider.selectedCharacter?.name ?? '',
-          style: const TextStyle(fontWeight: FontWeight.black, color: Colors.white),
-        ),
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+        Text(value, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.black)),
       ],
     );
   }
 
-  Widget _buildMicButton() {
-    return ScaleTransition(
-      scale: _micPulseAnimation,
-      child: GestureDetector(
-        onLongPressStart: (_) => _startListening(),
-        onLongPressEnd: (_) => _stopListening(),
-        onTapDown: (_) => _startListening(),
-        onTapUp: (_) => _stopListening(),
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: _speechToText.isListening ? Colors.redAccent : Colors.white,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: (_speechToText.isListening ? Colors.redAccent : Colors.deepPurple).withOpacity(0.3),
-                blurRadius: 20,
-                spreadRadius: 5,
-              ),
-            ],
+  Widget _buildGameplayArea(GameProvider provider) {
+    return Container(
+      height: 400,
+      width: double.infinity,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Target Object
+          AnimatedBuilder(
+            animation: _objectSlideAnimation,
+            builder: (context, _) {
+              return Positioned(
+                right: 60 + _objectSlideAnimation.value,
+                top: 100,
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 20)],
+                      ),
+                      child: Text(provider.selectedCategory?.icon ?? '⭐', style: const TextStyle(fontSize: 60)),
+                    ),
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)],
+                      ),
+                      child: Text(
+                        provider.currentWord,
+                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.black, letterSpacing: 1),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-          child: Icon(
-            _speechToText.isListening ? Icons.mic : Icons.mic_none,
-            size: 48,
-            color: _speechToText.isListening ? Colors.white : Colors.deepPurple,
+
+          // Player
+          Positioned(
+            left: 60,
+            bottom: 50,
+            child: AnimatedBuilder(
+              animation: _jumpAnimation,
+              builder: (context, _) {
+                return Transform.translate(
+                  offset: Offset(_isShake ? 5 : 0, _jumpAnimation.value),
+                  child: Column(
+                    children: [
+                      Text(
+                        provider.selectedCharacter?.icon ?? '👤',
+                        style: const TextStyle(fontSize: 100),
+                      ),
+                      Text(
+                        provider.selectedCharacter?.name ?? '',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMicControl() {
+    bool isListening = _speechToText.isListening;
+    return GestureDetector(
+      onTapDown: (_) => _startListening(),
+      onTapUp: (_) => _stopListening(),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: isListening ? Colors.redAccent : Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: (isListening ? Colors.redAccent : Colors.white).withOpacity(0.4),
+              blurRadius: isListening ? 40 : 20,
+              spreadRadius: isListening ? 10 : 0,
+            )
+          ],
+        ),
+        child: Icon(
+          isListening ? Icons.mic : Icons.mic_none,
+          size: 48,
+          color: isListening ? Colors.white : Colors.deepPurple,
         ),
       ),
     );
   }
 
-  Widget _buildLevelCompletedScreen() {
-    return Scaffold(
-      backgroundColor: Colors.deepPurple,
-      body: Center(
+  Widget _buildLevelUpOverlay(GameProvider provider) {
+    return Container(
+      color: Colors.black54,
+      width: double.infinity,
+      height: double.infinity,
+      child: Center(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('🎉', style: TextStyle(fontSize: 100)),
-            const SizedBox(height: 20),
+            const Text('✨', style: TextStyle(fontSize: 80)),
             const Text(
-              'VICTORY!',
-              style: TextStyle(fontSize: 48, fontWeight: FontWeight.black, color: Colors.white),
+              'LEVEL UP!',
+              style: TextStyle(color: Colors.amber, fontSize: 50, fontWeight: FontWeight.black),
+            ),
+            Text(
+              'Now Level ${provider.level}',
+              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 40),
-            _buildNeoButton('CONTINUE', () {
-              context.read<GameProvider>().resetGame();
+            ElevatedButton(
+              onPressed: () => provider.dismissLevelUp(),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.amber,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 15),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+              ),
+              child: const Text('AWESOME!', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVictoryOverlay(GameProvider provider) {
+    return Container(
+      color: Colors.deepPurple.withOpacity(0.9),
+      width: double.infinity,
+      height: double.infinity,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('🏆', style: TextStyle(fontSize: 100)),
+            const Text(
+              'WORLD COMPLETE!',
+              style: TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.black),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Final Score: ${provider.score}',
+              style: const TextStyle(color: Colors.white70, fontSize: 24),
+            ),
+            const SizedBox(height: 50),
+            _buildNeoButton('PLAY AGAIN', () {
+              provider.resetGame();
               Navigator.popUntil(context, ModalRoute.withName('/theme-selection'));
             }),
             TextButton(
               onPressed: () {
-                context.read<GameProvider>().resetGame();
+                provider.resetGame();
                 Navigator.popUntil(context, ModalRoute.withName('/'));
               },
-              child: const Text('GO HOME', style: TextStyle(color: Colors.white70)),
+              child: const Text('EXIT TO HOME', style: TextStyle(color: Colors.white54)),
             ),
           ],
         ),
@@ -438,11 +436,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     return GestureDetector(
       onTap: onPressed,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 15),
+        padding: const EdgeInsets.symmetric(horizontal: 50, vertical: 20),
         decoration: BoxDecoration(
           color: Colors.greenAccent,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: const [BoxShadow(color: Color(0xFF00A86B), offset: Offset(0, 6))],
+          borderRadius: BorderRadius.circular(30),
+          boxShadow: const [BoxShadow(color: Color(0xFF00A86B), offset: Offset(0, 8))],
         ),
         child: Text(
           label,
